@@ -1,8 +1,10 @@
 // ==UserScript==
 // @name         SmarTest Helper
 // @namespace    smartest-helper
-// @version      3.1.0
-// @description  Anti-cheat bypass + AI-assisted answer overlay (auto-reapply across questions)
+// @version      3.1.1
+// @description  Study helper for smartest.bg sessions
+// @updateURL    https://raw.githubusercontent.com/testtopki/smartest/main/smartest-helper.user.js
+// @downloadURL  https://raw.githubusercontent.com/testtopki/smartest/main/smartest-helper.user.js
 // @match        *://www.smartest.bg/*/session/*
 // @match        *://www.smartest.bg/session/*
 // @match        *://smartest.bg/session/*
@@ -13,9 +15,6 @@
 (() => {
   'use strict';
 
-  // ═══════════════════════════════════════════════════════════════
-  // 1. ANTI-CHEAT BYPASS
-  // ═══════════════════════════════════════════════════════════════
 
   Object.defineProperty(document, 'hidden', { get: () => false, configurable: true });
   Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });
@@ -85,13 +84,10 @@
 
   console.log('[SmarTest Helper] Anti-cheat bypass active');
 
-  // ═══════════════════════════════════════════════════════════════
-  // 2. CAPTURE TEST DATA FROM API
-  // ═══════════════════════════════════════════════════════════════
 
   const store = {
     questions: [],
-    aiAnswers: {}, // persisted across SPA navigation ("Продължи")
+    aiAnswers: {}, // kept across SPA navigation
   };
 
   function isSolveEndpoint(url) {
@@ -177,9 +173,6 @@
     return String(str || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // 3. BUILD COPY TEXT WITH AI PROMPT
-  // ═══════════════════════════════════════════════════════════════
 
   function makePrompt(sampleQNum) {
     return `Отговори на следните тестови въпроси. За всеки въпрос отговори ТОЧНО в този формат (използвай латински букви A, B, C, D...):
@@ -215,9 +208,6 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     return makePrompt(1) + store.questions.map(formatQuestion).join('\n\n');
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // 4. VISIBLE QUESTION DETECTION & DOM SCOPING
-  // ═══════════════════════════════════════════════════════════════
 
   const IGNORE_SELECTOR = 'header, nav, footer, script, style, noscript, #sm-toast, #sm-overlay-root, [data-sonner-toaster]';
 
@@ -340,9 +330,6 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     return (inView || vis[0]).q.index;
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // 5. PARSE AI RESPONSE & APPLY ANSWERS
-  // ═══════════════════════════════════════════════════════════════
 
   const CYR_TO_LAT = {
     'А': 'A', 'В': 'B', 'С': 'C', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'Т': 'T', 'Х': 'X',
@@ -409,7 +396,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
         .filter((t) => t && norm(t));
     }
 
-    // Case 2: AI returned the answer text directly instead of its letter
+    // Case 2: answer text instead of a letter
     const normAns = norm(str).toLowerCase();
     const matchedTexts = q.answers
       .map((a) => a.text)
@@ -673,9 +660,6 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     if (overlayRoot) overlayRoot.innerHTML = '';
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // 6. CLIPBOARD & NATIVE REACT FILL
-  // ═══════════════════════════════════════════════════════════════
 
   function copyToClipboard(text) {
     return navigator.clipboard.writeText(text).catch(() => {
@@ -728,9 +712,6 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     showToast(`Запазени ${keys.length} отговора (${applied}/${visibleCount} на екрана)`);
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // 7. UI — STYLES, OVERLAY ROOT & TOAST
-  // ═══════════════════════════════════════════════════════════════
 
   function ensureOverlayRoot() {
     let root = document.getElementById('sm-overlay-root');
@@ -809,9 +790,6 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     t._t = setTimeout(() => t.classList.remove('show'), duration);
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // 8. AUTO-REAPPLY OBSERVER & KEYBINDS
-  // ═══════════════════════════════════════════════════════════════
 
   let reapplyTimer = null;
 
@@ -846,7 +824,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
   onReady(() => {
     ensureUI();
 
-    // Auto-reapply stored answers when clicking "Продължи" / navigating questions
+    // Reapply answers after navigation
     const observer = new MutationObserver((mutations) => {
       if (isApplying || Object.keys(store.aiAnswers).length === 0) return;
       if (mutations.every(isOverlayMutation)) return;
@@ -897,7 +875,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
       if (isTyping(e)) return; // disable helper keybinds while typing in open answers
       if (e.ctrlKey || e.altKey || e.metaKey) return;
 
-      // Shift+C — copy ALL questions with AI prompt
+      // Shift+C: copy all questions with prompt
       if (e.shiftKey && (e.key === 'C' || e.key === 'c')) {
         e.preventDefault();
         e.stopPropagation();
@@ -911,7 +889,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
         return;
       }
 
-      // C — copy current question with AI prompt
+      // C: copy current question with prompt
       if (!e.shiftKey && (e.key === 'c' || e.key === 'C')) {
         e.preventDefault();
         e.stopPropagation();
@@ -927,7 +905,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
         return;
       }
 
-      // V — read AI response from clipboard, save & apply
+      // V: read answers from clipboard, save and apply
       if (!e.shiftKey && (e.key === 'v' || e.key === 'V')) {
         e.preventDefault();
         e.stopPropagation();
