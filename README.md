@@ -1,6 +1,6 @@
 # SMC
 
-SMC is a userscript for [smartest.bg](https://www.smartest.bg) test sessions. It keeps the page marked visible when you switch tabs, copies question text with a prompt, and overlays suggested answers from the text you paste back.
+SMC is a userscript for smarttest test sessions. It keeps the page marked visible when you switch tabs, copies question text with a prompt, and overlays suggested answers from the text you paste back.
 
 ## Install
 
