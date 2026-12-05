@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         smc
 // @namespace    smc
-// @version      3.2.1
+// @version      3.3.0
 // @description  SMC helper for smartest.bg sessions
 // @updateURL    https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smartest-helper.user.js
 // @downloadURL  https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smartest-helper.user.js
@@ -57,12 +57,14 @@
   Document.prototype.hasFocus = function () { return true; };
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'PrintScreen') e.stopImmediatePropagation();
-    if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && 'IiJjCc'.includes(e.key))) {
+    if (e.key === 'PrintScreen' || e.code === 'PrintScreen') e.stopImmediatePropagation();
+    if (e.code === 'F12' || (e.ctrlKey && e.shiftKey && ['KeyI', 'KeyJ', 'KeyC'].includes(e.code))) {
       e.stopImmediatePropagation();
     }
-    // Allow native Ctrl/Cmd+V/C/X/A inside text fields without site keydown blockers
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && 'vcxa'.includes(e.key.toLowerCase())) {
+    // Allow native Ctrl/Cmd+V/C/X/A inside text fields without site keydown blockers.
+    // e.code is the physical key, so this keeps working on the Bulgarian layout.
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey &&
+        ['KeyV', 'KeyC', 'KeyX', 'KeyA'].includes(e.code)) {
       const el = e.target;
       const tag = (el?.tagName || '').toLowerCase();
       if (tag === 'textarea' || tag === 'input' || el?.isContentEditable) {
@@ -74,16 +76,43 @@
   window.addEventListener('beforeunload', (e) => { e.stopImmediatePropagation(); }, true);
   document.addEventListener('contextmenu', (e) => { e.stopImmediatePropagation(); }, true);
 
-  // Stop page paste-blockers on native inputs/textareas without breaking rich editors
+  function isEditableTarget(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = (el.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') return true;
+    if (el.isContentEditable) return true;
+    return !!el.closest?.('[contenteditable="true"], [role="textbox"]');
+  }
+
+  // Stop page paste-blockers on answer fields, including rich text editors.
+  // Toggle with Alt+P; the choice is stored in localStorage.
   window.addEventListener('paste', (e) => {
-    const tag = (e.target?.tagName || '').toLowerCase();
-    if (tag === 'textarea' || tag === 'input') {
-      e.stopImmediatePropagation();
-    }
+    if (!settings.pasteInFields) return;
+    if (!isEditableTarget(e.target)) return;
+    e.stopImmediatePropagation();
   }, true);
 
   console.log('[SmarTest Helper] Anti-cheat bypass active');
 
+
+  const SETTINGS_KEY = 'smc.settings.v1';
+  const DEFAULT_SETTINGS = { pasteInFields: true };
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
+    } catch (_) {
+      return { ...DEFAULT_SETTINGS };
+    }
+  }
+
+  let settings = loadSettings();
+
+  function updateSettings(patch) {
+    settings = { ...settings, ...patch };
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) {}
+  }
 
   const store = {
     questions: [],
@@ -122,12 +151,20 @@
     return _xSend.apply(this, a);
   };
 
+  function questionSetKey(questions) {
+    if (!Array.isArray(questions) || questions.length === 0) return null;
+    const first = questions[0];
+    const id = first?.id != null ? String(first.id) : norm(first?.title || '');
+    if (!id) return null;
+    return `${id}|${questions.length}`;
+  }
+
   function parseSolveResponse(body) {
     try {
       const data = JSON.parse(body);
       if (!Array.isArray(data.questions)) return;
 
-      store.questions = data.questions.map((q, i) => {
+      const nextQuestions = data.questions.map((q, i) => {
         const title = extractText(q.title);
         const answers = (q.body?.answers || []).map((ans, j) => {
           const letter = String.fromCharCode(65 + j);
@@ -144,6 +181,18 @@
           responseLines: q.body?.responseLines || 3,
         };
       });
+
+      const prevKey = questionSetKey(store.questions);
+      const nextKey = questionSetKey(nextQuestions);
+      const isNewTest = prevKey !== null && nextKey !== null && prevKey !== nextKey;
+
+      store.questions = nextQuestions;
+      if (isNewTest) {
+        // A different test loaded in this tab: answers from the previous one must not carry over.
+        store.aiAnswers = {};
+        lastClamped = 0;
+        clearAllOverlays(false);
+      }
 
       console.log(`[SmarTest Helper] Captured ${store.questions.length} questions`);
       scheduleReapply();
@@ -340,8 +389,26 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     return CYR_TO_LAT[u] || u;
   }
 
+  // A line that starts with an option letter list: "B", "A, C", "B) text", "B — защото…".
+  // The tail must be end-of-line, punctuation, or whitespace, so a word such as
+  // "Амазонка" is not mistaken for the letter "А".
+  const MC_LETTERS = /^\s*(?:\[)?([A-Za-zА-Яа-я](?:\s*(?:,|;|\/|и)\s*[A-Za-zА-Яа-я])*)(?:\]|\)|\.|:|—|–|-|\s|$)/i;
+
+  function lettersFromAnswerLine(line) {
+    const match = String(line || '').match(MC_LETTERS);
+    if (!match) return null;
+    const tokens = match[1]
+      .split(/[\s,;/]+/)
+      .map((t) => t.trim())
+      .filter((t) => t && t.toLowerCase() !== 'и');
+    if (tokens.length === 0 || tokens.length > 8) return null;
+    if (!tokens.every((t) => t.length === 1)) return null;
+    return tokens;
+  }
+
   function parseAIResponse(rawText) {
     const answers = {};
+    const letterOnly = new Set();
     const cleaned = String(rawText || '')
       .replace(/```[\s\S]*?```/g, (block) => block.replace(/^```[^\n]*\n?/, '').replace(/```$/, ''))
       .replace(/\*\*/g, '');
@@ -352,16 +419,28 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     for (const rawLine of lines) {
       const line = rawLine.trim();
       const m = line.match(/^(?:[-*•]\s*)?(?:Q|Въпрос\s*)\s*(\d+)\s*[:：.\-]\s*(.*)$/i);
-      if (m) {
-        currentNum = parseInt(m[1], 10);
-        let val = m[2].trim();
-        // Strip bracket placeholders like [B] or [A, C] without corrupting rich open text
-        const bm = val.match(/^\[([A-Za-zА-Яа-я0-9,\s;]+)\]$/);
-        if (bm) val = bm[1].trim();
+
+      if (!m) {
+        // A line without a Q number continues the previous answer, but only for a
+        // text answer. Prose after a letter answer ("Q10: B" then "Успех!") is noise.
+        if (currentNum !== null && line && !letterOnly.has(currentNum)) {
+          answers[currentNum] = answers[currentNum] ? `${answers[currentNum]}\n${line}` : line;
+        }
+        continue;
+      }
+
+      currentNum = parseInt(m[1], 10);
+      let val = m[2].trim();
+      // Strip bracket placeholders like [B] or [A, C] without corrupting rich open text
+      const bm = val.match(/^\[([A-Za-zА-Яа-я0-9,\s;]+)\]$/);
+      if (bm) val = bm[1].trim();
+
+      const letters = lettersFromAnswerLine(val);
+      if (letters) {
+        answers[currentNum] = letters.join(', ');
+        letterOnly.add(currentNum);
+      } else {
         answers[currentNum] = val;
-      } else if (currentNum !== null && line) {
-        // Continuation line for multi-line open answers
-        answers[currentNum] = answers[currentNum] ? `${answers[currentNum]}\n${line}` : line;
       }
     }
 
@@ -378,8 +457,10 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     const validLetters = new Set(q.answers.map((a) => a.letter));
     const chosen = new Set();
 
-    // Case 1: List of letters like "B", "A, C", "A и C", "A/C", or "B) text"
-    const headMatch = str.match(/^([A-Za-zА-Яа-я](?:\s*(?:,|;|\/|и|\s)\s*[A-Za-zА-Яа-я])*)(?:\s*[).:\-]|\s*$)/i);
+    // Case 1: List of letters like "B", "A, C", "A и C", "A/C", "B) text" or "B — защото…".
+    // Only the first line is inspected, so trailing prose can never swallow an answer.
+    const headLine = str.split(/\r?\n/)[0].trim();
+    const headMatch = headLine.match(/^([A-Za-zА-Яа-я](?:\s*(?:,|;|\/|и|\s)\s*[A-Za-zА-Яа-я])*)(?:\s*[).:\-—–]|\s*$)/i);
     if (headMatch) {
       for (const token of headMatch[1].split(/[\s,;/]+/)) {
         if (!token || token.toLowerCase() === 'и') continue;
@@ -597,6 +678,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
   }
 
   let isApplying = false;
+  let lastClamped = 0;
 
   function applyVisibleAnswers() {
     isApplying = true;
@@ -607,6 +689,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
       const toHighlight = new Set();
       const newGhosts = [];
       let applied = 0;
+      let singleCorrectClamps = 0;
 
       for (let i = 0; i < visible.length; i++) {
         const { q, titleEl } = visible[i];
@@ -621,8 +704,13 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
             applied++;
           }
         } else {
-          const targets = resolveMCTargetTexts(q, aiVal);
+          let targets = resolveMCTargetTexts(q, aiVal);
           if (targets.length === 0) continue;
+          if (q.singleCorrect && targets.length > 1) {
+            // One-answer question: a second highlight would point at a wrong option.
+            targets = targets.slice(0, 1);
+            singleCorrectClamps++;
+          }
           const options = getScopedOptions(root, titleEl, nextTitleEl);
           let matchedThisQ = false;
           for (const t of targets) {
@@ -646,6 +734,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
 
       activeGhosts = newGhosts;
       renderGhostOverlays();
+      lastClamped = singleCorrectClamps;
       return applied;
     } finally {
       isApplying = false;
@@ -661,16 +750,25 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
   }
 
 
-  function copyToClipboard(text) {
-    return navigator.clipboard.writeText(text).catch(() => {
+  function legacyCopy(text) {
+    return new Promise((resolve, reject) => {
       const ta = document.createElement('textarea');
       ta.value = text;
-      ta.style.cssText = 'position:fixed;left:-9999px';
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0';
       document.body.appendChild(ta);
       ta.select();
-      document.execCommand('copy');
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
       ta.remove();
+      if (ok) resolve();
+      else reject(new Error('copy-failed'));
     });
+  }
+
+  function copyToClipboard(text) {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return legacyCopy(text);
+    return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
   }
 
   function readClipboard() {
@@ -681,13 +779,14 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
   }
 
   function setNativeFieldValue(el, value) {
-    if (el.tagName === 'TEXTAREA') {
-      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+      const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
       if (setter) setter.call(el, value);
       else el.value = value;
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
-    } else if (el.isContentEditable) {
+    } else if (el.isContentEditable || el.getAttribute?.('role') === 'textbox') {
       el.textContent = value;
       el.dispatchEvent(new Event('input', { bubbles: true }));
     }
@@ -709,7 +808,8 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     Object.assign(store.aiAnswers, parsed);
     const applied = applyVisibleAnswers();
     const visibleCount = getVisibleQuestions().length;
-    showToast(`Запазени ${keys.length} отговора (${applied}/${visibleCount} на екрана)`);
+    const clampNote = lastClamped > 0 ? `, ${lastClamped} ограничен до 1` : '';
+    showToast(`Запазени ${keys.length} отговора (${applied}/${visibleCount} на екрана${clampNote})`);
   }
 
 
@@ -858,7 +958,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
 
     document.addEventListener('keydown', (e) => {
       // Tab inside empty open-answer field accepts ghost suggestion
-      if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+      if (e.code === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
         const ghost = activeGhosts.find((g) => g.target === document.activeElement || g.target === e.target);
         if (ghost) {
           const val = (ghost.target.value !== undefined ? ghost.target.value : ghost.target.textContent) || '';
@@ -872,25 +972,35 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
         }
       }
 
+      // Alt+P: allow or block pasting into the site's answer fields
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyP') {
+        e.preventDefault();
+        e.stopPropagation();
+        updateSettings({ pasteInFields: !settings.pasteInFields });
+        showToast(settings.pasteInFields ? 'Поставянето в полетата е включено' : 'Поставянето в полетата е изключено');
+        return;
+      }
+
       if (isTyping(e)) return; // disable helper keybinds while typing in open answers
       if (e.ctrlKey || e.altKey || e.metaKey) return;
 
+      // Shortcuts use e.code (physical key): the Bulgarian layout turns e.key into ц/ж/ь.
       // Shift+C: copy all questions with prompt
-      if (e.shiftKey && (e.key === 'C' || e.key === 'c')) {
+      if (e.shiftKey && e.code === 'KeyC') {
         e.preventDefault();
         e.stopPropagation();
 
         const all = buildAllQuestionsText();
         if (!all) { showToast('Няма заловени въпроси — изчакай теста да зареди'); return; }
 
-        copyToClipboard(all).then(() => {
-          showToast(`Копирани ${store.questions.length} въпроса с prompt`);
-        });
+        copyToClipboard(all)
+          .then(() => showToast(`Копирани ${store.questions.length} въпроса с prompt`))
+          .catch(() => showToast('Копирането е блокирано от браузъра'));
         return;
       }
 
       // C: copy current question with prompt
-      if (!e.shiftKey && (e.key === 'c' || e.key === 'C')) {
+      if (!e.shiftKey && e.code === 'KeyC') {
         e.preventDefault();
         e.stopPropagation();
 
@@ -898,15 +1008,17 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
         const text = buildSingleQuestionText(idx);
         if (!text) { showToast('Няма заловени въпроси — изчакай теста да зареди'); return; }
 
-        copyToClipboard(text).then(() => {
-          const q = store.questions[idx - 1];
-          showToast(`Копиран Q${idx}: ${q.title.substring(0, 50)}…`);
-        });
+        copyToClipboard(text)
+          .then(() => {
+            const q = store.questions[idx - 1];
+            showToast(`Копиран Q${idx}: ${q.title.substring(0, 50)}…`);
+          })
+          .catch(() => showToast('Копирането е блокирано от браузъра'));
         return;
       }
 
       // V: read answers from clipboard, save and apply
-      if (!e.shiftKey && (e.key === 'v' || e.key === 'V')) {
+      if (!e.shiftKey && e.code === 'KeyV') {
         e.preventDefault();
         e.stopPropagation();
 
@@ -918,8 +1030,8 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
         return;
       }
 
-      // X — clear stored answers, highlights and ghosts
-      if (!e.shiftKey && (e.key === 'x' || e.key === 'X')) {
+      // X: clear stored answers, highlights and ghosts
+      if (!e.shiftKey && e.code === 'KeyX') {
         e.preventDefault();
         e.stopPropagation();
         clearAllOverlays(true);
@@ -929,5 +1041,5 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     }, true);
   });
 
-  console.log('[SmarTest Helper] Ready — C: copy Q, Shift+C: copy all, V / Ctrl+V: apply answers, X: clear');
+  console.log('[SmarTest Helper] Ready — C: copy Q, Shift+C: copy all, V / Ctrl+V: apply, X: clear, Alt+P: paste toggle');
 })();
