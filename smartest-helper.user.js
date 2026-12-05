@@ -1,10 +1,10 @@
 // ==UserScript==
-// @name         SmarTest Helper
-// @namespace    smartest-helper
-// @version      3.1.1
-// @description  Study helper for smartest.bg sessions
-// @updateURL    https://raw.githubusercontent.com/testtopki/smartest/main/smartest-helper.user.js
-// @downloadURL  https://raw.githubusercontent.com/testtopki/smartest/main/smartest-helper.user.js
+// @name         SMC
+// @namespace    smc
+// @version      3.2.0
+// @description  SMC helper for smartest.bg sessions
+// @updateURL    https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smartest-helper.user.js
+// @downloadURL  https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smartest-helper.user.js
 // @match        *://www.smartest.bg/*/session/*
 // @match        *://www.smartest.bg/session/*
 // @match        *://smartest.bg/session/*
