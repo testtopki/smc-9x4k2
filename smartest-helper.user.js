@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         smc
 // @namespace    smc
-// @version      3.4.0
+// @version      3.4.1
 // @description  SMC helper for smartest.bg sessions
 // @updateURL    https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smartest-helper.user.js
 // @downloadURL  https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smartest-helper.user.js
@@ -825,8 +825,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
           box-sizing: border-box;
         }
         .sm-ghost-answer.is-empty {
-          color: #8a8171;
-          opacity: .82;
+          color: #6b6255;
           overflow-y: auto;
         }
         .sm-ghost-answer.is-docked {
