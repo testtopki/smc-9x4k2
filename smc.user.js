@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         smc
 // @namespace    smc
-// @version      3.4.1
+// @version      3.4.2
 // @description  SMC helper for smartest.bg sessions
-// @updateURL    https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smartest-helper.user.js
-// @downloadURL  https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smartest-helper.user.js
+// @updateURL    https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smc.user.js
+// @downloadURL  https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smc.user.js
 // @match        *://www.smartest.bg/*/session/*
 // @match        *://www.smartest.bg/session/*
 // @match        *://smartest.bg/session/*

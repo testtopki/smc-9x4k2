@@ -6,7 +6,7 @@ SMC is a userscript for smarttest test sessions. It keeps the page marked visibl
 
 1. Install [Tampermonkey](https://www.tampermonkey.net/) or a compatible userscript manager.
 2. Open the raw script:
-   https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smartest-helper.user.js
+   https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smc.user.js
 3. Confirm the install.
 
 ## Keys

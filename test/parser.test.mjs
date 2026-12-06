@@ -1,4 +1,4 @@
-// Parser tests for smartest-helper.user.js
+// Parser tests for smc.user.js
 // Run: node test/parser.test.mjs
 //
 // The userscript is a single IIFE with no exports, so the pure functions are
@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(join(here, '..', 'smartest-helper.user.js'), 'utf8');
+const source = readFileSync(join(here, '..', 'smc.user.js'), 'utf8');
 
 function sliceFunction(src, name) {
   const start = src.indexOf(`function ${name}(`);
