@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         smc
 // @namespace    smc
-// @version      3.3.0
+// @version      3.4.0
 // @description  SMC helper for smartest.bg sessions
 // @updateURL    https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smartest-helper.user.js
 // @downloadURL  https://raw.githubusercontent.com/testtopki/smc-9x4k2/main/smartest-helper.user.js
@@ -92,7 +92,7 @@
     e.stopImmediatePropagation();
   }, true);
 
-  console.log('[SmarTest Helper] Anti-cheat bypass active');
+  console.log('[SMC] Anti-cheat bypass active');
 
 
   const SETTINGS_KEY = 'smc.settings.v1';
@@ -194,10 +194,10 @@
         clearAllOverlays(false);
       }
 
-      console.log(`[SmarTest Helper] Captured ${store.questions.length} questions`);
+      console.log(`[SMC] Captured ${store.questions.length} questions`);
       scheduleReapply();
     } catch (e) {
-      console.log('[SmarTest Helper] Parse error:', e.message);
+      console.log('[SMC] Parse error:', e.message);
     }
   }
 
@@ -618,12 +618,12 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
 
       const cs = window.getComputedStyle(target);
       const currentVal = (target.value !== undefined ? target.value : target.textContent) || '';
+      const empty = !currentVal.trim();
       const ghost = document.createElement('div');
-      ghost.className = 'sm-ghost-answer';
+      ghost.className = 'sm-ghost-answer ' + (empty ? 'is-empty' : 'is-docked');
       ghost.textContent = text;
 
-      if (!currentVal.trim()) {
-        // Empty input: show translucent ghost inside the textarea + Tab hint
+      if (empty) {
         Object.assign(ghost.style, {
           position: 'fixed',
           left: `${rect.left}px`,
@@ -634,42 +634,23 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
           padding: cs.padding,
           font: cs.font,
           lineHeight: cs.lineHeight,
-          color: 'rgba(29, 193, 152, 0.72)',
-          pointerEvents: 'none',
-          whiteSpace: 'pre-wrap',
-          wordBreak: 'break-word',
-          boxSizing: 'border-box',
-          overflowY: 'auto',
         });
         const badge = document.createElement('div');
-        badge.className = 'sm-ghost-badge';
-        badge.textContent = 'Tab ↹';
+        badge.className = 'sm-keycap';
+        badge.textContent = 'Tab';
         Object.assign(badge.style, {
           position: 'fixed',
-          left: `${rect.right - 56}px`,
-          top: `${Math.max(4, rect.bottom - 24)}px`,
+          left: `${rect.right - 42}px`,
+          top: `${Math.max(4, rect.bottom - 23)}px`,
         });
         overlayRoot.appendChild(badge);
       } else {
-        // User is typing: dock suggestion cleanly below the field so text never overlaps
         Object.assign(ghost.style, {
           position: 'fixed',
           left: `${rect.left}px`,
           top: `${rect.bottom + 6}px`,
           width: `${rect.width}px`,
-          maxHeight: '140px',
-          padding: '8px 12px',
-          font: '500 13px/1.4 system-ui, sans-serif',
-          color: '#34d399',
-          background: 'rgba(15, 23, 42, 0.9)',
-          border: '1px solid rgba(29, 193, 152, 0.45)',
-          borderRadius: '8px',
-          boxShadow: '0 4px 14px rgba(0,0,0,0.25)',
-          pointerEvents: 'none',
-          whiteSpace: 'pre-wrap',
-          wordBreak: 'break-word',
-          boxSizing: 'border-box',
-          overflowY: 'auto',
+          maxHeight: '160px',
         });
       }
 
@@ -794,14 +775,14 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
 
   function handleAnswerText(rawText) {
     if (!rawText || !rawText.trim()) {
-      showToast('Клипбордът е празен');
+      showToast('Клипбордът е празен', 'error');
       return;
     }
 
     const parsed = parseAIResponse(rawText);
     const keys = Object.keys(parsed);
     if (keys.length === 0) {
-      showToast('Не разпознах отговори — формат: Q1: A, Q2: текст…');
+      showToast('Не намерих отговори. Формат: Q1: A, Q2: текст…', 'error');
       return;
     }
 
@@ -809,7 +790,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     const applied = applyVisibleAnswers();
     const visibleCount = getVisibleQuestions().length;
     const clampNote = lastClamped > 0 ? `, ${lastClamped} ограничен до 1` : '';
-    showToast(`Запазени ${keys.length} отговора (${applied}/${visibleCount} на екрана${clampNote})`);
+    showToast(`Готово: ${keys.length} отговора (${applied}/${visibleCount} на екрана${clampNote})`, 'ok');
   }
 
 
@@ -830,43 +811,96 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
       style.id = 'sm-styles';
       style.textContent = `
         .sm-hl {
-          outline: 3px solid #1dc198 !important;
-          outline-offset: 2px !important;
-          background-color: rgba(29, 193, 152, 0.12) !important;
-          border-radius: 6px !important;
-          position: relative !important;
-          transition: outline-color 0.2s, background-color 0.2s !important;
+          background-color: rgba(246, 200, 76, 0.22) !important;
+          box-shadow: inset 3px 0 0 #c58b00 !important;
+          outline: 1px solid rgba(197, 139, 0, 0.32) !important;
+          outline-offset: -1px !important;
+          border-radius: 4px !important;
+          transition: background-color 160ms cubic-bezier(.2, .8, .2, 1), box-shadow 160ms cubic-bezier(.2, .8, .2, 1) !important;
         }
-        .sm-hl::after {
-          content: '✓';
-          position: absolute; top: -8px; right: -8px;
-          background: #1dc198; color: #fff;
-          font-size: 11px; font-weight: 700;
-          width: 18px; height: 18px; border-radius: 50%;
-          display: flex; align-items: center; justify-content: center;
-          z-index: 99999; pointer-events: none;
-          box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+        .sm-ghost-answer {
+          pointer-events: none;
+          white-space: pre-wrap;
+          word-break: break-word;
+          box-sizing: border-box;
         }
-        .sm-ghost-badge {
-          background: rgba(29, 193, 152, 0.2);
-          color: #1dc198;
-          border: 1px solid rgba(29, 193, 152, 0.45);
-          font: 600 11px system-ui, sans-serif;
-          padding: 2px 6px;
+        .sm-ghost-answer.is-empty {
+          color: #8a8171;
+          opacity: .82;
+          overflow-y: auto;
+        }
+        .sm-ghost-answer.is-docked {
+          color: #2b2721;
+          background: #fffdf7;
+          border: 1px solid #e3d9c8;
+          border-left: 3px solid #c58b00;
           border-radius: 6px;
+          box-shadow: 0 8px 24px rgba(31, 35, 40, 0.10);
+          font: 500 13px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+          padding: 9px 11px 10px;
+          overflow-y: auto;
+        }
+        .sm-ghost-answer.is-docked::before {
+          content: "ОТГОВОР";
+          display: block;
+          margin-bottom: 4px;
+          color: #8a6a12;
+          font: 600 9px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+          letter-spacing: .12em;
+        }
+        .sm-keycap {
+          background: #fffdf7;
+          color: #6b6255;
+          border: 1px solid #ddd2bf;
+          border-bottom-color: #c9bca5;
+          border-radius: 4px;
+          font: 600 10px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+          padding: 3px 5px;
+          box-shadow: 0 1px 0 rgba(31, 35, 40, 0.08);
           pointer-events: none;
         }
         #sm-toast {
-          position: fixed; bottom: 24px; right: 24px; z-index: 999999;
-          background: linear-gradient(135deg, #3D4CA2, #1dc198);
-          color: #fff; padding: 10px 20px; border-radius: 12px;
-          font: 600 13px system-ui, sans-serif;
-          box-shadow: 0 4px 20px rgba(0,0,0,0.25);
-          pointer-events: none; opacity: 0; transform: translateY(12px);
-          transition: opacity 0.3s, transform 0.3s;
-          max-width: 350px; word-break: break-word;
+          position: fixed;
+          bottom: 24px;
+          right: 24px;
+          z-index: 999999;
+          max-width: 360px;
+          background: #fffdf7;
+          color: #23201b;
+          border: 1px solid #e5dccb;
+          border-left: 3px solid #c58b00;
+          border-radius: 8px;
+          box-shadow: 0 12px 32px rgba(31, 35, 40, 0.14), 0 2px 6px rgba(31, 35, 40, 0.08);
+          padding: 9px 13px 11px;
+          font: 500 13px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+          pointer-events: none;
+          opacity: 0;
+          transform: translateY(8px);
+          transition: opacity 160ms cubic-bezier(.2, .8, .2, 1), transform 160ms cubic-bezier(.2, .8, .2, 1);
+          word-break: break-word;
         }
+        #sm-toast::before {
+          content: "SMC";
+          display: block;
+          margin-bottom: 3px;
+          color: #8a6a12;
+          font: 600 9px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+          letter-spacing: .14em;
+        }
+        #sm-toast[data-tone="ok"] { border-left-color: #3f7d5c; }
+        #sm-toast[data-tone="ok"]::before { color: #3f7d5c; }
+        #sm-toast[data-tone="warn"] { border-left-color: #a15c00; }
+        #sm-toast[data-tone="warn"]::before { color: #a15c00; }
+        #sm-toast[data-tone="error"] { border-left-color: #b42318; }
+        #sm-toast[data-tone="error"]::before { color: #b42318; }
         #sm-toast.show { opacity: 1; transform: translateY(0); }
+        @media (max-width: 520px) {
+          #sm-toast { left: 16px; right: 16px; bottom: 16px; max-width: none; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .sm-hl { transition: none !important; }
+          #sm-toast { transition: none; transform: none; }
+        }
       `;
       (document.head || document.documentElement).appendChild(style);
     }
@@ -874,16 +908,21 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     if (!document.getElementById('sm-toast') && document.body) {
       const toast = document.createElement('div');
       toast.id = 'sm-toast';
+      toast.setAttribute('role', 'status');
+      toast.setAttribute('aria-live', 'polite');
+      toast.setAttribute('aria-atomic', 'true');
+      toast.dataset.tone = 'info';
       document.body.appendChild(toast);
     }
 
     ensureOverlayRoot();
   }
 
-  function showToast(msg, duration = 2500) {
+  function showToast(msg, tone = 'info', duration = 2500) {
     ensureUI();
     const t = document.getElementById('sm-toast');
     if (!t) return;
+    t.dataset.tone = tone;
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(t._t);
@@ -977,7 +1016,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
         e.preventDefault();
         e.stopPropagation();
         updateSettings({ pasteInFields: !settings.pasteInFields });
-        showToast(settings.pasteInFields ? 'Поставянето в полетата е включено' : 'Поставянето в полетата е изключено');
+        showToast(settings.pasteInFields ? 'Поставянето в полетата е включено' : 'Поставянето в полетата е изключено', settings.pasteInFields ? 'ok' : 'warn');
         return;
       }
 
@@ -991,11 +1030,11 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
         e.stopPropagation();
 
         const all = buildAllQuestionsText();
-        if (!all) { showToast('Няма заловени въпроси — изчакай теста да зареди'); return; }
+        if (!all) { showToast('Още няма въпроси — изчакай теста да зареди', 'warn'); return; }
 
         copyToClipboard(all)
-          .then(() => showToast(`Копирани ${store.questions.length} въпроса с prompt`))
-          .catch(() => showToast('Копирането е блокирано от браузъра'));
+          .then(() => showToast(`В клипборда: ${store.questions.length} въпроса с prompt`, 'ok'))
+          .catch(() => showToast('Браузърът блокира копирането', 'error'));
         return;
       }
 
@@ -1006,14 +1045,14 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
 
         const idx = getCurrentQuestionIndex();
         const text = buildSingleQuestionText(idx);
-        if (!text) { showToast('Няма заловени въпроси — изчакай теста да зареди'); return; }
+        if (!text) { showToast('Още няма въпроси — изчакай теста да зареди', 'warn'); return; }
 
         copyToClipboard(text)
           .then(() => {
             const q = store.questions[idx - 1];
-            showToast(`Копиран Q${idx}: ${q.title.substring(0, 50)}…`);
+            showToast(`В клипборда: Q${idx} — ${q.title.substring(0, 50)}…`, 'ok');
           })
-          .catch(() => showToast('Копирането е блокирано от браузъра'));
+          .catch(() => showToast('Браузърът блокира копирането', 'error'));
         return;
       }
 
@@ -1025,7 +1064,7 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
         readClipboard().then((clipText) => {
           handleAnswerText(clipText);
         }).catch(() => {
-          showToast('Разреши достъп до клипборда или натисни Ctrl+V');
+          showToast('Разреши достъп до клипборда или натисни Ctrl+V', 'error');
         });
         return;
       }
@@ -1041,5 +1080,5 @@ Q${sampleQNum}: [буквата на верния отговор, напр. "B";
     }, true);
   });
 
-  console.log('[SmarTest Helper] Ready — C: copy Q, Shift+C: copy all, V / Ctrl+V: apply, X: clear, Alt+P: paste toggle');
+  console.log('[SMC] Ready — C: copy Q, Shift+C: copy all, V / Ctrl+V: apply, X: clear, Alt+P: paste toggle');
 })();
